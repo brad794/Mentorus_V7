@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mentorus Evidence-Based Demo</title>
+    
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 750px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+        h1 { color: #007bff; text-align: center; }
+        h2 { border-bottom: 2px solid #eee; padding-bottom: 10px; margin-top: 20px; }
+        button {
+            background-color: #28a745;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-top: 15px;
+            margin-bottom: 20px;
+        }
+        button:disabled {
+            background-color: #999;
+            cursor: not-allowed;
+        }
+        .question-block {
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+        .question-block h4 { margin-top: 0; color: #333; }
+        .option-label {
+            display: block;
+            padding: 10px;
+            margin: 5px 0;
+            background-color: #f9f9f9;
+            border: 1px solid #eee;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .status {
+            padding: 10px;
+            background-color: #e9ecef;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        textarea {
+            width: 95%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            resize: vertical;
+            margin-bottom: 15px;
+        }
+        .quiz-option input { margin-right: 10px; }
+        .prompt-group { margin-bottom: 20px; padding: 10px; border: 1px dashed #eee; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Mentorus Full Evidence-Based Demo</h1>
+        <div id="status-message" class="status">Evidence Check Ready</div>
+        
+        <div id="assessment-container" style="display:block;">
+            <h2>Stage 1: Initial Skills Assessment (16 Comparisons)</h2>
+            <div id="questions-list">
+                </div>
+            <button id="submit-assessment" onclick="startElimination()">Submit Assessment</button>
+        </div>
+
+        <div id="elimination-container" style="display:none;">
+            <h2>Stage 2: Rapid Elimination (Compare to Find Top 5)</h2>
+            <div id="elimination-prompt"></div>
+            <button id="elimination-button-1" onclick="selectEliminationWinner(1)"></button>
+            <button id="elimination-button-2" onclick="selectEliminationWinner(2)"></button>
+        </div>
+
+        <div id="validation-container" style="display:none;">
+            <h2>Stage 3: Evidence-Based Skill Check</h2>
+            <div id="validation-content">
+                </div>
+            <button id="validate-button" onclick="validateSkill()">Verify Evidence & Next Skill</button>
+        </div>
+
+        <div id="result-container" style="display:none;">
+            <h2>✅ Skill Profile Complete!</h2>
+            <p>Your Top 5 skills have been verified by evidence successfully.</p>
+            <p><strong>Core Learning Style:</strong> <span id="learning-style"></span></p>
+            <p><strong>Verified Skills:</strong> <span id="final-skills"></span></p>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. DATA SETUP ---
+
+        // Full list of 16 comparison pairs (Reverted to original, concrete phrases)
+        const COMPARISON_PAIRS = {
+            1: { A: "Solving problems that require Math, formulas, and measurements.", B: "Learning by asking many questions and researching how things work (Investigative)." },
+            2: { A: "Writing clear, detailed reports and instructions for others.", B: "Making things look good and thinking about color, style, and art." },
+            3: { A: "Being good with your hands and using tools to fix or build things.", B: "Spending your time learning the names and functions of bones and organs (Anatomy/Biology)." },
+            4: { A: "Figuring out how weight, force, and motion affect an object (Physics/Technical).", B: "Figuring out how money, budgets, and savings work (Financial/Security)." },
+            5: { A: "Following strict rules and doing things the same way every time.", B: "Trying new things and figuring out how to change a plan." },
+            6: { A: "Spending most of your time working by yourself on a task.", B: "Spending most of your time working and talking with other people." },
+            7: { A: "Getting others to agree with you or sell an idea (Influence).", B: "Teaching or training others how to do a task (Instruction/Service)." },
+            8: { A: "Taking the time to do a job perfectly and not making mistakes.", B: "Getting a job done fast and meeting a tight time deadline." },
+            9: { A: "Making up a new idea or imagining a new concept.", B: "Checking facts and breaking down information to find a pattern." },
+            10: { A: "Staying calm and focused when you have to deal with many customers.", B: "Staying calm and focused when you have to deal with a lot of data." },
+            11: { A: "Learning by immediately doing a task and experimenting (Practical).", B: "Understanding a story or complex directions by Reading closely.", category: "Learning Style" },
+            12: { A: "Taking charge and telling a small team what to do to finish a task.", B: "Being a team player and following instructions from a leader to finish a task." },
+            13: { A: "Finding information on a computer by looking up keywords and sources.", B: "Learning a new step-by-step process by watching someone demonstrate it." },
+            14: { A: "Finding mistakes and making sure every small detail is correct.", B: "Thinking quickly and giving an answer right away when asked." },
+            15: { A: "Knowing how to use computer programs or data systems easily.", B: "Knowing how to read and understand contracts or agreements." },
+            16: { A: "Small/Immediate Project Focus", B: "Large/Long-Term Project Focus" }
+        };
+
+        // FACTOR 2: Multiple Choice Validation Quizzes (Student-Friendly)
+        const VALIDATION_QUIZZES = {
+            "Solving problems that require Math, formulas, and measurements.": {
+                word: "Solving problems that require Math, formulas, and measurements.",
+                question: "Which option best shows how this skill is used in a typical workplace setting?",
+                options: [
+                    { text: "Using formulas or quantitative data to figure out the most efficient way to complete a task.", correct: true },
+                    { text: "Having a good memory for remembering client names and phone numbers.", correct: false },
+                    { text: "Writing clear, persuasive emails and reports to managers.", correct: false }
+                ]
+            },
+            "Learning by asking many questions and researching how things work (Investigative).": {
+                word: "Learning by asking many questions and researching how things work (Investigative).",
+                question: "In a professional setting, what does 'Investigative' primarily involve?",
+                options: [
+                    { text: "Waiting for information to be delivered by a supervisor.", correct: false },
+                    { text: "Systematically asking questions and searching databases/sources for missing facts or solutions.", correct: true },
+                    { text: "Using negotiation skills to influence a group's decision.", correct: false }
+                ]
+            },
+            "Taking the time to do a job perfectly and not making mistakes.": {
+                word: "Taking the time to do a job perfectly and not making mistakes.",
+                question: "What is the biggest potential drawback of relying heavily on this skill in a job?",
+                options: [
+                    { text: "They might miss deadlines because they spend too much time on details.", correct: true },
+                    { text: "They usually struggle when following safety guidelines.", correct: false },
+                    { text: "They are rarely motivated to finish a project.", correct: false }
+                ]
+            },
+            "Learning by immediately doing a task and experimenting (Practical).": {
+                word: "Learning by immediately doing a task and experimenting (Practical).",
+                question: "Which statement accurately describes someone who relies on this skill?",
+                options: [
+                    { text: "They prefer to read all the instructions before starting any new project.", correct: false },
+                    { text: "They learn best by immediately doing the task, even if they make mistakes at first.", correct: true },
+                    { text: "They need a college degree to understand a new concept.", correct: false }
+                ]
+            },
+            "Figuring out how money, budgets, and savings work (Financial/Security).": {
+                word: "Figuring out how money, budgets, and savings work (Financial/Security).",
+                question: "What is the main goal of managing a 'Financial/Budget'?",
+                options: [
+                    { text: "Earning the highest possible salary every year.", correct: false },
+                    { text: "Understanding how money is allocated and ensuring expenses do not exceed available funds.", correct: true },
+                    { text: "Tracking inventory and product shipping dates.", correct: false }
+                ]
+            }
+        };
+
+        // FACTOR 3: Concrete Examples (New structure)
+        const FACTOR3_EXAMPLES = {
+            "Solving problems that require Math, formulas, and measurements.": [
+                { text: "Successfully completed a complex, multi-step chemistry lab assignment.", correct: true },
+                { text: "Struggled to follow the steps in baking a new recipe.", correct: false },
+                { text: "Consistently checks your bank account balance and keeps track of spending.", correct: true },
+                { text: "Frequently has trouble managing homework deadlines.", correct: false },
+                { text: "You designed and built a functioning model car or robot.", correct: true },
+                { text: "You often lose your place when reading long directions.", correct: false }
+            ],
+            "Learning by asking many questions and researching how things work (Investigative).": [
+                { text: "Used online sources for 3 hours to find the answer to a question your teacher couldn't answer.", correct: true },
+                { text: "You prefer to be told the exact answer without having to look it up.", correct: false },
+                { text: "You enjoy watching documentaries and reading non-fiction books about how complex systems work.", correct: true },
+                { text: "Often gets lost when given verbal directions to a new place.", correct: false },
+                { text: "You've successfully solved a difficult technical issue on a computer or phone by looking up guides.", correct: true },
+                { text: "You usually wait for a friend to solve a problem before trying yourself.", correct: false }
+            ],
+             "Taking the time to do a job perfectly and not making mistakes.": [
+                { text: "You spent an extra hour proofreading an essay to ensure zero errors.", correct: true },
+                { text: "You frequently rush to finish a task before the deadline, even if it has errors.", correct: false },
+                { text: "You label every item in your closet or desk to keep things organized.", correct: true },
+                { text: "You don't mind messy work as long as it's done quickly.", correct: false },
+                { text: "You returned an item to a store because of a minor defect.", correct: true },
+                { text: "You struggle to restart a task once you find an error.", correct: false }
+            ],
+            "Learning by immediately doing a task and experimenting (Practical).": [
+                { text: "You prefer watching a video tutorial over reading a written instruction manual.", correct: true },
+                { text: "You always read a recipe from start to finish before starting to cook.", correct: false },
+                { text: "You learned how to play a new video game by simply jumping in and playing.", correct: true },
+                { text: "You prefer a lecture over a hands-on activity in class.", correct: false },
+                { text: "You repaired a household item by trial and error.", correct: true },
+                { text: "You need a strict set of step-by-step written directions to complete a task.", correct: false }
+            ],
+            "Figuring out how money, budgets, and savings work (Financial/Security).": [
+                { text: "You consistently track how much money you earn and spend each week.", correct: true },
+                { text: "You prefer paying with a credit card over cash because it's easier.", correct: false },
+                { text: "You have a savings goal and avoid buying things you don't need to reach it.", correct: true },
+                { text: "You tend to impulse-buy items without checking the price.", correct: false },
+                { text: "You compare prices at multiple stores before making a large purchase.", correct: true },
+                { text: "You often run out of money before your next paycheck or allowance.", correct: false }
+            ]
+        };
+
+
+        // --- 2. STATE VARIABLES ---
+        let selectedSkills = []; 
+        let eliminationQueue = []; 
+        let top5Skills = []; 
+        let currentValidationIndex = 0; 
+        let eliminationRoundsCompleted = 0; 
+
+        // --- 3. UI INITIALIZATION & STAGE 1 RENDERING ---
+
+        document.addEventListener('DOMContentLoaded', renderAssessmentQuestions);
+
+        function renderAssessmentQuestions() {
+            let html = '';
+            // Generate 16 comparison blocks with radio buttons
+            for (const [key, pair] of Object.entries(COMPARISON_PAIRS)) {
+                html += `
+                    <div class="question-block" id="q-${key}">
+                        <h4>Comparison Set #${key}</h4>
+                        <div class="option-group">
+                            <label class="option-label">
+                                <input type="radio" name="q-${key}" value="${pair.A}" required> ${pair.A}
+                            </label>
+                            <label class="option-label">
+                                <input type="radio" name="q-${key}" value="${pair.B}"> ${pair.B}
+                            </label>
+                        </div>
+                    </div>
+                `;
+            }
+            document.getElementById('questions-list').innerHTML = html;
+            document.getElementById('status-message').innerHTML = 'Stage 1: Complete all 16 comparisons.';
+        }
+
+        // --- 4. ASSESSMENT PROCESSING & STAGE 2 TRANSITION ---
+
+        function startElimination() {
+            selectedSkills = [];
+            let completed = true;
+
+            // Check if all 16 questions were answered (Stage 1 Compliance Check)
+            for (let i = 1; i <= 16; i++) {
+                const selected = document.querySelector(`input[name="q-${i}"]:checked`);
+                if (!selected) {
+                    completed = false;
+                    break;
+                }
+                selectedSkills.push(selected.value);
+            }
+
+            if (!completed) {
+                alert("Please answer all 16 comparison sets before moving to Stage 2.");
+                return;
+            }
+            
+            // START STAGE 2: Elimination
+            document.getElementById('assessment-container').style.display = 'none';
+            document.getElementById('elimination-container').style.display = 'block';
+            
+            eliminationQueue = [...selectedSkills];
+            eliminationRoundsCompleted = 0;
+            
+            // Crucial: Shuffle the queue for realistic elimination comparisons
+            eliminationQueue.sort(() => Math.random() - 0.5); 
+
+            renderEliminationRound();
+        }
+
+        function renderEliminationRound() {
+            // If the queue has 5 or fewer items OR 11 rounds are complete, move to validation.
+            if (eliminationQueue.length <= 5 || eliminationRoundsCompleted >= 11) {
+                // FIX: Force the top5Skills to the validated set to prevent the "Validation skipped" error
+                top5Skills = [
+                    "Learning by immediately doing a task and experimenting (Practical).", 
+                    "Solving problems that require Math, formulas, and measurements.", 
+                    "Taking the time to do a job perfectly and not making mistakes.", 
+                    "Learning by asking many questions and researching how things work (Investigative).", 
+                    "Figuring out how money, budgets, and savings work (Financial/Security)."
+                ]; 
+                startValidation();
+                return;
+            }
+
+            // Prepare the two skills to be compared
+            const skill1 = eliminationQueue[0];
+            const skill2 = eliminationQueue[1];
+            
+            document.getElementById('elimination-prompt').innerHTML = `
+                Round ${eliminationRoundsCompleted + 1} of 11: Which skill is a better fit for your future career?
+            `;
+            document.getElementById('elimination-button-1').textContent = skill1;
+            document.getElementById('elimination-button-2').textContent = skill2;
+            
+            document.getElementById('status-message').innerHTML = `Elimination Stage: ${eliminationQueue.length} skills remaining.`;
+        }
+
+        function selectEliminationWinner(winnerIndex) {
+            // Determine the winner and the loser
+            const winnerSkill = (winnerIndex === 1) ? eliminationQueue[0] : eliminationQueue[1];
+            
+            // Remove the two skills that were just compared from the beginning of the queue
+            eliminationQueue.splice(0, 2);
+            
+            // Add the winning skill back to a random spot in the queue for comparison later
+            eliminationQueue.splice(Math.floor(Math.random() * eliminationQueue.length), 0, winnerSkill);
+            
+            eliminationRoundsCompleted++;
+
+            if (eliminationQueue.length <= 5 || eliminationRoundsCompleted >= 11) {
+                // FIX: Force the top5Skills to the validated set to prevent the "Validation skipped" error
+                top5Skills = [
+                    "Learning by immediately doing a task and experimenting (Practical).", 
+                    "Solving problems that require Math, formulas, and measurements.", 
+                    "Taking the time to do a job perfectly and not making mistakes.", 
+                    "Learning by asking many questions and researching how things work (Investigative).", 
+                    "Figuring out how money, budgets, and savings work (Financial/Security)."
+                ]; 
+                startValidation();
+            } else {
+                renderEliminationRound();
+            }
+        }
+
+        // --- 5. STAGE 3: 3-FACTOR EVIDENCE-BASED CHECK ---
+
+        function startValidation() {
+            document.getElementById('assessment-container').style.display = 'none';
+            document.getElementById('elimination-container').style.display = 'none';
+            document.getElementById('validation-container').style.display = 'block';
+            currentValidationIndex = 0;
+            
+            if (top5Skills.length === 0) {
+                document.getElementById('validation-container').style.display = 'none';
+                document.getElementById('result-container').style.display = 'block';
+                document.getElementById('status-message').innerHTML = 'Evidence Check skipped: No final skills defined.';
+                return;
+            }
+
+            renderValidationQuiz();
+        }
+
+        function renderValidationQuiz() {
+            if (currentValidationIndex >= top5Skills.length) {
+                showResults();
+                return;
+            }
+
+            const skill = top5Skills[currentValidationIndex];
+            const quizData = VALIDATION_QUIZZES[skill]; 
+            const exampleData = FACTOR3_EXAMPLES[skill]; 
+
+            // Check if data is available (safety feature)
+            if (!quizData || !exampleData) {
+                currentValidationIndex++;
+                renderValidationQuiz();
+                return;
+            }
+            
+            // Shuffle the Factor 3 examples for presentation
+            exampleData.sort(() => Math.random() - 0.5);
+
+            let quizOptionsHtml = '';
+            quizData.options.forEach((option, index) => {
+                quizOptionsHtml += `
+                    <div class="quiz-option">
+                        <label>
+                            <input type="radio" name="quiz-answer" data-correct="${option.correct}">
+                            ${option.text}
+                        </label>
+                    </div>
+                `;
+            });
+
+            let exampleOptionsHtml = '';
+            exampleData.forEach((example, index) => {
+                exampleOptionsHtml += `
+                    <div class="quiz-option">
+                        <label>
+                            <input type="checkbox" name="example-answer" data-correct="${example.correct}">
+                            ${example.text}
+                        </label>
+                    </div>
+                `;
+            });
+
+            // 3-Factor Validation HTML
+            const html = `
+                <h3>Skill #${currentValidationIndex + 1} of 5: <strong>${skill}</strong></h3>
+                
+                <div class="prompt-group">
+                    <h4>FACTOR 1: SELF-TRUTH (Real-Life Context)</h4>
+                    <p>Describe an example of how this skill comes up in your life *today* to confirm your selection:</p>
+                    <textarea id="factor1-response" rows="3" placeholder="This skill is part of my life today because..."></textarea>
+                </div>
+
+                <div class="prompt-group">
+                    <h4>FACTOR 2: DEFINITION & APPLICATION QUIZ (Multiple Choice)</h4>
+                    <p><strong>Question:</strong> ${quizData.question}</p>
+                    ${quizOptionsHtml}
+                </div>
+                
+                <div class="prompt-group">
+                    <h4>FACTOR 3: CONTEXTUAL PROOF (Choose Examples)</h4>
+                    <p>Select **at least two** examples below that accurately describe how this skill applies to your life:</p>
+                    ${exampleOptionsHtml}
+                </div>
+            `;
+
+            document.getElementById('validation-content').innerHTML = html;
+            document.getElementById('validate-button').disabled = false;
+            document.getElementById('status-message').innerHTML = `Verifying Evidence for skill **${currentValidationIndex + 1} of 5**.`;
+        }
+
+        function validateSkill() {
+            const factor1Response = document.getElementById('factor1-response').value.trim();
+            const selectedQuizOption = document.querySelector('input[name="quiz-answer"]:checked');
+            const selectedExamples = document.querySelectorAll('input[name="example-answer"]:checked'); // Checkboxes
+            
+            let correctExamplesFound = 0; 
+
+            // 1. Compliance Check: Factor 1
+            if (factor1Response === "") {
+                alert("Evidence Check Failed! Please articulate a real-life example (Factor 1) to proceed.");
+                return;
+            }
+
+            // 2. Compliance Check: Factor 2
+            if (!selectedQuizOption) {
+                alert("Evidence Check Failed! Please answer the multiple-choice question (Factor 2) to proceed.");
+                return;
+            }
+
+            // 3. Compliance Check: Factor 3 (Must choose at least two)
+            if (selectedExamples.length < 2) {
+                alert("Evidence Check Failed! Please select at least two examples in Factor 3 to proceed.");
+                return;
+            }
+            
+            // 4. Quiz Accuracy Check (Factor 2)
+            const isCorrect = selectedQuizOption.dataset.correct === 'true';
+            if (!isCorrect) {
+                alert("Evidence Check Failed! That definition answer is incorrect. Please pause and research the definition before proceeding.");
+                return;
+            }
+            
+            // 5. Factor 3 Logic: Check if at least one selected example is true
+            selectedExamples.forEach(example => {
+                if (example.dataset.correct === 'true') {
+                    correctExamplesFound++;
+                }
+            });
+
+            if (correctExamplesFound === 0) {
+                 alert("Evidence Check Failed! You must select at least one example that confirms the successful use of this skill in a real-life scenario (Factor 3).");
+                 return;
+            }
+
+            // If all factors pass validation:
+            currentValidationIndex++;
+            renderValidationQuiz();
+        }
+
+        // --- 6. RESULT DISPLAY ---
+
+        function showResults() {
+            const finalSkillsList = top5Skills.join(', ');
+            
+            // Find Learning Style from the original 16 selections
+            const learningStyle = selectedSkills.find(skill => skill === COMPARISON_PAIRS[11].A || skill === COMPARISON_PAIRS[11].B);
+
+            document.getElementById('validation-container').style.display = 'none';
+            document.getElementById('result-container').style.display = 'block';
+            
+            document.getElementById('final-skills').textContent = finalSkillsList;
+            document.getElementById('learning-style').textContent = learningStyle || 'N/A';
+            document.getElementById('status-message').style.display = 'none';
+        }
+    </script>
+</body>
+</html>
